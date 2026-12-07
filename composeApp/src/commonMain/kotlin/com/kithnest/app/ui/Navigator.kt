@@ -8,6 +8,7 @@ sealed interface Screen {
     data object Settings : Screen
     data class Detail(val personId: Long) : Screen
     data class Edit(val personId: Long?) : Screen
+    data class Avatar3D(val personId: Long) : Screen
 }
 
 /** A tiny back stack. The Android back button calls [pop]. */

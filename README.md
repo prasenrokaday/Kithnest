@@ -41,6 +41,13 @@ If Gradle sync reports a version problem, update the number in `gradle/libs.vers
 - [x] Voice notes turned into text by the phone's on-device recogniser (Android 12+)
 - [x] Password-protected backup file to move phones (Settings › Backup)
 - [x] Optional Kithnest PIN with a decoy PIN that opens a separate, empty diary
-- [ ] 3D avatar maker
+- [x] 3D avatar maker: body, skin tone, hairstyle and colour, outfit, hood, shoulder pads, beard; drag to turn, pinch to zoom; saved look becomes the profile picture
 - [ ] Pro upgrade (Google Play Billing)
 - [ ] iPhone target
+
+## 3D avatar models
+The 3D parts in `androidApp/src/main/assets/avatar/` come from Quaternius's free
+[Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) and
+[Modular Character Outfits - Fantasy](https://quaternius.com/packs/modularcharacteroutfitsfantasy.html) packs (CC0, public domain).
+They were cut into separate parts, fitted to two body types and shrunk (about 10 MB in total) by `tools/build_avatar.py`.
+Rendering uses Google's Filament engine on the phone.

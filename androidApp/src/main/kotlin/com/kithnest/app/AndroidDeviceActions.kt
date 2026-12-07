@@ -234,6 +234,10 @@ class AndroidDeviceActions(
         } else enable()
     }
 
+    // 3D avatars --------------------------------------------------------------
+
+    override val avatar3d: com.kithnest.app.data.Avatar3DRenderer = FilamentAvatarRenderer()
+
     // Lock ----------------------------------------------------------------------
 
     override val lock: LockSettings? get() = if (isDecoy()) null else lockManager

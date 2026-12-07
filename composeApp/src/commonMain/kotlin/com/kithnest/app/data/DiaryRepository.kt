@@ -96,6 +96,10 @@ class DiaryRepository(db: DiaryDatabase) {
     // Photos --------------------------------------------------------------
     fun setPhoto(personId: Long, jpeg: ByteArray?) = q.setAvatarPhoto(jpeg, nowMillis(), personId)
 
+    /** Saves the 3D avatar choices, and a picture of it to use as the profile photo. */
+    fun setAvatar3d(personId: Long, spec: Avatar3D, snapshot: ByteArray?) =
+        q.setAvatar3d(spec.encode(), snapshot, nowMillis(), personId)
+
     // Gift ideas ----------------------------------------------------------
     fun giftsFor(personId: Long): Flow<List<GiftIdea>> = q.giftsForPerson(personId).asFlow().mapToList(ctx)
     fun addGift(personId: Long, text: String) = q.insertGift(personId, text.trim())

@@ -22,6 +22,10 @@ android {
             isMinifyEnabled = false
         }
     }
+    androidResources {
+        // The 3D models are already compressed; storing them as-is lets them load faster.
+        noCompress += "glb"
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
@@ -42,5 +46,6 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.work)
+    implementation(libs.filament.utils)
     implementation(libs.kotlinx.coroutines.android)
 }

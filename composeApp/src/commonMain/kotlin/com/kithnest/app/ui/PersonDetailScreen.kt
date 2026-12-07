@@ -67,6 +67,11 @@ fun PersonDetailScreen(repo: DiaryRepository, nav: Navigator, personId: Long, mo
             Button(onClick = { dialog = DetailDialog.BeforeYouMeet }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Text("Before you meet: quick summary")
             }
+            if (LocalDevice.current.avatar3d != null) {
+                OutlinedButton(onClick = { nav.push(Screen.Avatar3D(p.id)) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (p.avatar3d == null) "Create 3D avatar" else "Edit 3D avatar")
+                }
+            }
             if (tags.isNotEmpty()) {
                 LazyRow(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(tags, key = { it.id }) { AssistChip(onClick = {}, label = { Text(it.name) }) }

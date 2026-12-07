@@ -13,6 +13,7 @@ CREATE TABLE Person (
     dislikes TEXT,
     notes TEXT,
     avatarPhoto BLOB,       -- small JPEG, kept inside the encrypted database
+    avatar3d TEXT,          -- 3D avatar choices, see Avatar3D.kt
     checkInDays INTEGER,    -- "nudge me if we haven't met in N days"
     contactKey TEXT,        -- phone contact it was imported from, to avoid duplicates
     createdAt INTEGER NOT NULL,
@@ -114,6 +115,9 @@ updatePerson:
 UPDATE Person SET name = ?, nickname = ?, avatarEmoji = ?, avatarColor = ?, birthday = ?, heightCm = ?,
     metWhere = ?, metOn = ?, phone = ?, likes = ?, dislikes = ?, notes = ?, checkInDays = ?, updatedAt = ?
 WHERE id = ?;
+
+setAvatar3d:
+UPDATE Person SET avatar3d = ?, avatarPhoto = ?, updatedAt = ? WHERE id = ?;
 
 setAvatarPhoto:
 UPDATE Person SET avatarPhoto = ?, updatedAt = ? WHERE id = ?;

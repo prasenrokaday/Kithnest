@@ -42,6 +42,7 @@ fun App(repo: DiaryRepository, nav: Navigator, device: DeviceActions, darkTheme:
                 is Screen.Detail -> PersonDetailScreen(repo, nav, screen.personId, m)
                 is Screen.Edit -> PersonEditScreen(repo, nav, screen.personId, m)
                 Screen.Settings -> SettingsScreen(nav, m)
+                is Screen.Avatar3D -> Avatar3DScreen(repo, nav, screen.personId, m)
             }
         }
     }

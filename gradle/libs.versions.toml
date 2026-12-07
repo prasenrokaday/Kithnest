@@ -10,6 +10,7 @@ androidx-biometric = "1.1.0"
 androidx-core = "1.16.0"
 androidx-fragment = "1.8.6"
 androidx-work = "2.10.1"
+filament = "1.81.1"
 coroutines = "1.11.0"
 android-compileSdk = "36"
 android-targetSdk = "36"
@@ -31,6 +32,7 @@ androidx-activity-compose = { module = "androidx.activity:activity-compose", ver
 androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "androidx-biometric" }
 androidx-fragment = { module = "androidx.fragment:fragment-ktx", version.ref = "androidx-fragment" }
 androidx-work = { module = "androidx.work:work-runtime-ktx", version.ref = "androidx-work" }
+filament-utils = { module = "com.google.android.filament:filament-utils-android", version.ref = "filament" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "androidx-core" }
 
 [plugins]

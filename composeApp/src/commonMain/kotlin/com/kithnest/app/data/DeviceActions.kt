@@ -29,6 +29,9 @@ interface DeviceActions {
     val remindersOn: Boolean
     fun setReminders(on: Boolean, onDone: (Boolean) -> Unit)
 
+    /** Draws 3D avatars, or null if this device can't. */
+    val avatar3d: Avatar3DRenderer?
+
     /** App PIN and decoy PIN controls. Null inside the decoy diary, so it can't reveal itself. */
     val lock: LockSettings?
 }
