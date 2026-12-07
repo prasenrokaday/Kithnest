@@ -1,11 +1,16 @@
 package com.kithnest.app.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import com.kithnest.app.data.decodeImage
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -21,7 +26,15 @@ val AvatarColors = listOf(
 
 /** A coloured circle with an emoji, or the person's initials when no emoji is chosen. */
 @Composable
-fun Avatar(name: String, emoji: String?, colorIndex: Int, size: Dp = 44.dp) {
+fun Avatar(name: String, emoji: String?, colorIndex: Int, size: Dp = 44.dp, photo: ByteArray? = null) {
+    val image = remember(photo) { photo?.let(::decodeImage) }
+    if (image != null) {
+        Image(
+            bitmap = image, contentDescription = name, contentScale = ContentScale.Crop,
+            modifier = Modifier.size(size).clip(CircleShape),
+        )
+        return
+    }
     val label = emoji?.takeIf { it.isNotBlank() }
         ?: name.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "?" }
     Box(

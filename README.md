@@ -10,7 +10,9 @@ likes, notes, custom fields, important dates and tags, so you remember next time
 - The app locks with fingerprint, face or the phone PIN every time it leaves the screen.
 - Screenshots and the recent-apps preview are blocked, and Android cloud backup is switched off for the app's data.
 
-Trade-off: if the phone is lost or the app is uninstalled, the data is gone. An encrypted export is planned.
+Trade-off: if the phone is lost or the app is uninstalled, the data is gone unless you saved a backup file.
+
+Note: the database layout changed while the app is unreleased. If you installed an earlier build, uninstall it first.
 
 ## Tech
 Kotlin Multiplatform + Compose Multiplatform (Android now, iPhone later from the same code), SQLDelight + SQLCipher.
@@ -32,9 +34,13 @@ If Gradle sync reports a version problem, update the number in `gradle/libs.vers
 - [x] Person card: default fields, custom fields, important dates, "times we met" log
 - [x] Upcoming birthdays and dates
 - [x] Encrypted storage, app lock
-- [ ] Import from phone contacts
-- [ ] Birthday and date reminder notifications
-- [ ] Photo avatars (stored encrypted)
-- [ ] Encrypted backup file
+- [x] Import from phone contacts (you tick who to copy in)
+- [x] Daily reminders for birthdays and dates, plus "keep in touch" nudges (names hidden on the lock screen)
+- [x] Photo avatars (stored inside the encrypted database)
+- [x] Gift ideas, family and friend links, "Before you meet" summary
+- [x] Voice notes turned into text by the phone's on-device recogniser (Android 12+)
+- [x] Password-protected backup file to move phones (Settings › Backup)
+- [x] Optional Kithnest PIN with a decoy PIN that opens a separate, empty diary
+- [ ] 3D avatar maker
 - [ ] Pro upgrade (Google Play Billing)
 - [ ] iPhone target

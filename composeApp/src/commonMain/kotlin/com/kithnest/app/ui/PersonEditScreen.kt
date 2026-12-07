@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.kithnest.app.data.DateText
 import com.kithnest.app.data.DiaryRepository
+import com.kithnest.app.data.LocalDevice
 import com.kithnest.app.data.PersonDraft
 import kotlinx.coroutines.flow.first
 
@@ -46,6 +48,9 @@ fun PersonEditScreen(repo: DiaryRepository, nav: Navigator, personId: Long?, mod
     var draft by remember(personId) { mutableStateOf(PersonDraft()) }
     var tagsText by remember(personId) { mutableStateOf("") }
     var loaded by remember(personId) { mutableStateOf(personId == null) }
+    var photo by remember(personId) { mutableStateOf<ByteArray?>(null) }
+    var photoChanged by remember(personId) { mutableStateOf(false) }
+    val device = LocalDevice.current
 
     LaunchedEffect(personId) {
         if (personId != null) {
@@ -53,6 +58,7 @@ fun PersonEditScreen(repo: DiaryRepository, nav: Navigator, personId: Long?, mod
             val tags = repo.tagsFor(personId).first()
             if (p != null) {
                 draft = PersonDraft.from(p, tags)
+                photo = p.avatarPhoto
                 tagsText = tags.joinToString(", ") { it.name }
             }
             loaded = true
@@ -75,6 +81,7 @@ fun PersonEditScreen(repo: DiaryRepository, nav: Navigator, personId: Long?, mod
                     tags = tagsText.split(","),
                 )
                 val id = repo.savePerson(saved)
+                if (photoChanged) repo.setPhoto(id, photo)
                 if (personId == null) nav.replace(Screen.Detail(id)) else nav.pop()
             }) { Text("Save") }
         }
@@ -83,7 +90,14 @@ fun PersonEditScreen(repo: DiaryRepository, nav: Navigator, personId: Long?, mod
         Spacer(Modifier.height(12.dp))
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(draft.name, draft.avatarEmoji, draft.avatarColor, size = 64.dp)
+            Avatar(draft.name, draft.avatarEmoji, draft.avatarColor, size = 64.dp, photo = photo)
+            Spacer(Modifier.width(12.dp))
+            Column {
+                TextButton(onClick = { device.pickPhoto { bytes -> if (bytes != null) { photo = bytes; photoChanged = true } } }) {
+                    Text("Choose photo")
+                }
+                if (photo != null) TextButton(onClick = { photo = null; photoChanged = true }) { Text("Remove photo") }
+            }
         }
         Text("Avatar", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(vertical = 4.dp)) {
@@ -108,6 +122,9 @@ fun PersonEditScreen(repo: DiaryRepository, nav: Navigator, personId: Long?, mod
         Field("Phone / social handle", draft.phone) { draft = draft.copy(phone = it) }
         Field("Likes", draft.likes) { draft = draft.copy(likes = it) }
         Field("Dislikes", draft.dislikes) { draft = draft.copy(dislikes = it) }
+        Field("Nudge me if we haven't met in … days (e.g. 60)", draft.checkInDays, keyboard = KeyboardType.Number) {
+            draft = draft.copy(checkInDays = it.filter(Char::isDigit).take(4))
+        }
         Field("Tags, separated by commas (e.g. gym, college)", tagsText) { tagsText = it }
         Field("Notes", draft.notes, singleLine = false) { draft = draft.copy(notes = it) }
         Spacer(Modifier.height(48.dp))

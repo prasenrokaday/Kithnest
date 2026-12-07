@@ -7,3 +7,11 @@ expect fun todayIso(): String
 expect fun daysUntilNext(storedDate: String): Int
 
 expect fun nowMillis(): Long
+
+/** Whole days from a "YYYY-MM-DD" date until today. */
+expect fun daysSince(isoDate: String): Int
+
+expect fun daysSinceMillis(epochMillis: Long): Int
+
+/** Turns stored JPEG bytes into something Compose can draw. */
+expect fun decodeImage(bytes: ByteArray): androidx.compose.ui.graphics.ImageBitmap?

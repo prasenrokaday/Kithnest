@@ -21,16 +21,16 @@ object DatabaseKey {
     private const val KEYSTORE = "AndroidKeyStore"
     private const val ALIAS = "kithnest_db_wrap_key"
     private const val PREFS = "db_key"
-    private const val PREF_BLOB = "wrapped"
     private const val IV_LEN = 12
 
-    fun getOrCreate(context: Context): ByteArray {
+    fun getOrCreate(context: Context, name: String = "main"): ByteArray {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val stored = prefs.getString(PREF_BLOB, null)
+        val prefKey = "wrapped_$name"
+        val stored = prefs.getString(prefKey, null)
         if (stored != null) return unwrap(Base64.decode(stored, Base64.NO_WRAP))
 
         val passphrase = ByteArray(32).also { SecureRandom().nextBytes(it) }
-        prefs.edit().putString(PREF_BLOB, Base64.encodeToString(wrap(passphrase), Base64.NO_WRAP)).commit()
+        prefs.edit().putString(prefKey, Base64.encodeToString(wrap(passphrase), Base64.NO_WRAP)).commit()
         return passphrase
     }
 

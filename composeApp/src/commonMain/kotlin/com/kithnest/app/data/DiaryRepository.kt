@@ -5,6 +5,7 @@ import app.cash.sqldelight.coroutines.mapToList
 import app.cash.sqldelight.coroutines.mapToOneOrNull
 import com.kithnest.app.db.CustomField
 import com.kithnest.app.db.DiaryDatabase
+import com.kithnest.app.db.GiftIdea
 import com.kithnest.app.db.ImportantDate
 import com.kithnest.app.db.Meeting
 import com.kithnest.app.db.Person
@@ -12,6 +13,7 @@ import com.kithnest.app.db.Tag
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 
 /** Everything the screens need, read from and written to the encrypted database. */
 class DiaryRepository(db: DiaryDatabase) {
@@ -55,7 +57,7 @@ class DiaryRepository(db: DiaryDatabase) {
                     draft.name.trim(), draft.nickname.orNull(), draft.avatarEmoji.orNull(), draft.avatarColor.toLong(),
                     draft.birthday.orNull(), draft.heightCm.trim().toLongOrNull(), draft.metWhere.orNull(),
                     draft.metOn.orNull(), draft.phone.orNull(), draft.likes.orNull(), draft.dislikes.orNull(),
-                    draft.notes.orNull(), now, now,
+                    draft.notes.orNull(), draft.checkInDays.trim().toLongOrNull(), draft.contactKey, now, now,
                 )
                 id = q.lastInsertedId().executeAsOne()
             } else {
@@ -63,7 +65,7 @@ class DiaryRepository(db: DiaryDatabase) {
                     draft.name.trim(), draft.nickname.orNull(), draft.avatarEmoji.orNull(), draft.avatarColor.toLong(),
                     draft.birthday.orNull(), draft.heightCm.trim().toLongOrNull(), draft.metWhere.orNull(),
                     draft.metOn.orNull(), draft.phone.orNull(), draft.likes.orNull(), draft.dislikes.orNull(),
-                    draft.notes.orNull(), now, draft.id,
+                    draft.notes.orNull(), draft.checkInDays.trim().toLongOrNull(), now, draft.id,
                 )
             }
             q.clearTagsForPerson(id)
@@ -91,6 +93,63 @@ class DiaryRepository(db: DiaryDatabase) {
     fun addField(personId: Long, label: String, value: String) = q.insertField(personId, label.trim(), value.trim())
     fun deleteField(id: Long) = q.deleteField(id)
 
+    // Photos --------------------------------------------------------------
+    fun setPhoto(personId: Long, jpeg: ByteArray?) = q.setAvatarPhoto(jpeg, nowMillis(), personId)
+
+    // Gift ideas ----------------------------------------------------------
+    fun giftsFor(personId: Long): Flow<List<GiftIdea>> = q.giftsForPerson(personId).asFlow().mapToList(ctx)
+    fun addGift(personId: Long, text: String) = q.insertGift(personId, text.trim())
+    fun setGiftGiven(id: Long, given: Boolean) = q.setGiftGiven(if (given) 1L else 0L, id)
+    fun deleteGift(id: Long) = q.deleteGift(id)
+
+    // Family and friend links --------------------------------------------
+    fun linksFor(personId: Long): Flow<List<PersonLink>> =
+        q.relationsOf(personId).asFlow().mapToList(ctx).map { rows ->
+            rows.map { PersonLink(it.id, it.label, it.linkedId, it.linkedName, it.outgoing == 1L) }
+        }
+    fun addLink(personId: Long, otherId: Long, label: String) = q.insertRelation(personId, otherId, label.trim())
+    fun deleteLink(id: Long) = q.deleteRelation(id)
+
+    // Contact import -------------------------------------------------------
+    fun importedContactKeys(): Set<String> = q.importedContactKeys().executeAsList().filter { it.isNotEmpty() }.toSet()
+
+    fun importContacts(contacts: List<PhoneContact>): Int {
+        val existing = importedContactKeys()
+        var count = 0
+        contacts.filter { it.key !in existing }.forEach { c ->
+            savePerson(
+                PersonDraft(
+                    name = c.name, phone = c.phone.orEmpty(),
+                    birthday = c.birthday?.takeIf { DateText.isValid(it) }.orEmpty(),
+                    avatarColor = c.name.length, contactKey = c.key, tags = listOf("contacts"),
+                )
+            )
+            count++
+        }
+        return count
+    }
+
+    // Before you meet ----------------------------------------------------
+    fun lastMeeting(personId: Long): Meeting? = q.lastMeeting(personId).executeAsOneOrNull()
+
+    // Keep-in-touch nudges (used by the reminder job) ----------------------
+    fun peopleDueForCheckIn(): List<CheckIn> = q.peopleToCheckIn().executeAsList().mapNotNull { row ->
+        val every = row.checkInDays ?: return@mapNotNull null
+        val since = row.lastMet?.let { daysSince(it) } ?: daysSinceMillis(row.createdAt)
+        if (since >= every) CheckIn(row.id, row.name, since) else null
+    }
+
+    /** Snapshot of upcoming dates for the reminder job (not a Flow). */
+    fun upcomingNow(): List<UpcomingDate> {
+        val fromDates = q.allDatesWithPerson().executeAsList()
+            .filter { it.remind == 1L }
+            .map { UpcomingDate(it.personId, it.personName, it.label, it.date) }
+        val birthdays = q.allPeople().executeAsList().mapNotNull { p ->
+            p.birthday?.takeIf { DateText.isValid(it) }?.let { UpcomingDate(p.id, p.name, "Birthday", it) }
+        }
+        return (fromDates + birthdays).filter { DateText.isValid(it.date) }
+    }
+
     private fun String.orNull(): String? = trim().ifEmpty { null }
 }
 
@@ -113,6 +172,8 @@ data class PersonDraft(
     val likes: String = "",
     val dislikes: String = "",
     val notes: String = "",
+    val checkInDays: String = "",
+    val contactKey: String? = null,
     val tags: List<String> = emptyList(),
 ) {
     companion object {
@@ -121,7 +182,22 @@ data class PersonDraft(
             avatarColor = p.avatarColor.toInt(), birthday = p.birthday.orEmpty(), heightCm = p.heightCm?.toString().orEmpty(),
             metWhere = p.metWhere.orEmpty(), metOn = p.metOn.orEmpty(), phone = p.phone.orEmpty(),
             likes = p.likes.orEmpty(), dislikes = p.dislikes.orEmpty(), notes = p.notes.orEmpty(),
+            checkInDays = p.checkInDays?.toString().orEmpty(), contactKey = p.contactKey,
             tags = tags.map { it.name },
         )
     }
 }
+
+data class PersonLink(
+    val id: Long,
+    val label: String,
+    val linkedId: Long,
+    val linkedName: String,
+    /** true: "<this person>'s <label> is <linked>". false: "<this person> is <linked>'s <label>". */
+    val outgoing: Boolean,
+)
+
+/** A contact read from the phone's address book. */
+data class PhoneContact(val key: String, val name: String, val phone: String?, val birthday: String?)
+
+data class CheckIn(val personId: Long, val name: String, val daysSinceMet: Int)

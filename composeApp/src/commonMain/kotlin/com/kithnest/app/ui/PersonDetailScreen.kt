@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -31,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kithnest.app.data.DateText
 import com.kithnest.app.data.DiaryRepository
+import com.kithnest.app.data.LocalDevice
 
 @Composable
 fun PersonDetailScreen(repo: DiaryRepository, nav: Navigator, personId: Long, modifier: Modifier = Modifier) {
@@ -39,6 +42,8 @@ fun PersonDetailScreen(repo: DiaryRepository, nav: Navigator, personId: Long, mo
     val dates by remember(personId) { repo.datesFor(personId) }.collectAsState(emptyList())
     val meetings by remember(personId) { repo.meetingsFor(personId) }.collectAsState(emptyList())
     val fields by remember(personId) { repo.fieldsFor(personId) }.collectAsState(emptyList())
+    val gifts by remember(personId) { repo.giftsFor(personId) }.collectAsState(emptyList())
+    val links by remember(personId) { repo.linksFor(personId) }.collectAsState(emptyList())
 
     var dialog by remember { mutableStateOf<DetailDialog?>(null) }
     val p = person ?: return
@@ -52,12 +57,15 @@ fun PersonDetailScreen(repo: DiaryRepository, nav: Navigator, personId: Long, mo
                 TextButton(onClick = { dialog = DetailDialog.ConfirmDelete }) { Text("Delete") }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Avatar(p.name, p.avatarEmoji, p.avatarColor.toInt(), size = 72.dp)
+                Avatar(p.name, p.avatarEmoji, p.avatarColor.toInt(), size = 72.dp, photo = p.avatarPhoto)
                 Spacer(Modifier.width(16.dp))
                 Column {
                     Text(p.name, style = MaterialTheme.typography.headlineSmall)
                     p.nickname?.let { Text("“$it”", style = MaterialTheme.typography.bodyMedium) }
                 }
+            }
+            Button(onClick = { dialog = DetailDialog.BeforeYouMeet }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                Text("Before you meet: quick summary")
             }
             if (tags.isNotEmpty()) {
                 LazyRow(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -73,6 +81,7 @@ fun PersonDetailScreen(repo: DiaryRepository, nav: Navigator, personId: Long, mo
             InfoLine("Likes", p.likes)
             InfoLine("Dislikes", p.dislikes)
             InfoLine("Notes", p.notes)
+            InfoLine("Keep in touch", p.checkInDays?.let { "Nudge me after $it days without meeting" })
             fields.forEach { f -> InfoLine(f.label, f.value, onDelete = { repo.deleteField(f.id) }) }
             TextButton(onClick = { dialog = DetailDialog.AddField }) { Text("+ Add a custom field") }
         }
@@ -80,6 +89,30 @@ fun PersonDetailScreen(repo: DiaryRepository, nav: Navigator, personId: Long, mo
         item { Section("Important dates") { dialog = DetailDialog.AddDate } }
         items(dates, key = { "d${it.id}" }) { d ->
             InfoLine(d.label, DateText.pretty(d.date), onDelete = { repo.deleteDate(d.id) })
+        }
+
+        item { Section("Gift ideas") { dialog = DetailDialog.AddGift } }
+        items(gifts, key = { "g${it.id}" }) { g ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = g.given == 1L, onCheckedChange = { repo.setGiftGiven(g.id, it) })
+                Text(
+                    if (g.given == 1L) "${g.text} (given)" else g.text,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { repo.deleteGift(g.id) }) { Text("✕") }
+            }
+        }
+
+        item { Section("Family and friends") { dialog = DetailDialog.AddLink } }
+        items(links, key = { "l${it.id}" }) { l ->
+            val text = if (l.outgoing) "${l.label.replaceFirstChar { it.uppercase() }}: ${l.linkedName}"
+            else "${p.name} is ${l.linkedName}'s ${l.label}"
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { nav.push(Screen.Detail(l.linkedId)) }, modifier = Modifier.weight(1f)) {
+                    Text(text, modifier = Modifier.fillMaxWidth())
+                }
+                TextButton(onClick = { repo.deleteLink(l.id) }) { Text("✕") }
+            }
         }
 
         item { Section("Times we met") { dialog = DetailDialog.AddMeeting } }
@@ -107,6 +140,21 @@ fun PersonDetailScreen(repo: DiaryRepository, nav: Navigator, personId: Long, mo
             onDismiss = { dialog = null },
             onSave = { text -> repo.addMeeting(p.id, text); dialog = null },
         )
+        DetailDialog.AddGift -> TwoFieldDialog(
+            title = "Gift idea", firstLabel = "Idea (e.g. the book she mentioned)", secondLabel = "Note (optional)",
+            validateSecond = { true },
+            onDismiss = { dialog = null },
+            onSave = { idea, note -> repo.addGift(p.id, if (note.isBlank()) idea else "$idea – $note"); dialog = null },
+        )
+        DetailDialog.AddLink -> LinkDialog(
+            repo = repo, personId = p.id, personName = p.name,
+            onDismiss = { dialog = null },
+            onSave = { otherId, label -> repo.addLink(p.id, otherId, label); dialog = null },
+        )
+        DetailDialog.BeforeYouMeet -> BeforeYouMeetDialog(
+            repo = repo, person = p, tags = tags.map { it.name }, dates = dates, gifts = gifts, links = links,
+            onDismiss = { dialog = null },
+        )
         DetailDialog.ConfirmDelete -> AlertDialog(
             onDismissRequest = { dialog = null },
             title = { Text("Delete ${p.name}?") },
@@ -118,7 +166,7 @@ fun PersonDetailScreen(repo: DiaryRepository, nav: Navigator, personId: Long, mo
     }
 }
 
-private enum class DetailDialog { AddDate, AddField, AddMeeting, ConfirmDelete }
+private enum class DetailDialog { AddDate, AddField, AddMeeting, AddGift, AddLink, BeforeYouMeet, ConfirmDelete }
 
 @Composable
 private fun Section(title: String, onAdd: () -> Unit) {
@@ -175,11 +223,24 @@ private fun TwoFieldDialog(
 @Composable
 private fun MeetingDialog(onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var text by remember { mutableStateOf("") }
+    var listening by remember { mutableStateOf(false) }
+    val device = LocalDevice.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("We met today") },
         text = {
-            OutlinedTextField(text, { text = it }, label = { Text("What did you talk about?") }, minLines = 3)
+            Column {
+                OutlinedTextField(text, { text = it }, label = { Text("What did you talk about?") }, minLines = 3)
+                if (device.canDictate) {
+                    TextButton(enabled = !listening, onClick = {
+                        listening = true
+                        device.dictate { spoken ->
+                            listening = false
+                            if (!spoken.isNullOrBlank()) text = (text.trimEnd() + " " + spoken).trim()
+                        }
+                    }) { Text(if (listening) "Listening…" else "🎤 Speak (stays on your phone)") }
+                }
+            }
         },
         confirmButton = { TextButton(enabled = text.isNotBlank(), onClick = { onSave(text) }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },

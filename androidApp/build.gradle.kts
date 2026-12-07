@@ -41,4 +41,6 @@ dependencies {
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.fragment)
+    implementation(libs.androidx.work)
+    implementation(libs.kotlinx.coroutines.android)
 }

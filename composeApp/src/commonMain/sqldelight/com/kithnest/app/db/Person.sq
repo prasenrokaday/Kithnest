@@ -12,6 +12,9 @@ CREATE TABLE Person (
     likes TEXT,
     dislikes TEXT,
     notes TEXT,
+    avatarPhoto BLOB,       -- small JPEG, kept inside the encrypted database
+    checkInDays INTEGER,    -- "nudge me if we haven't met in N days"
+    contactKey TEXT,        -- phone contact it was imported from, to avoid duplicates
     createdAt INTEGER NOT NULL,
     updatedAt INTEGER NOT NULL
 );
@@ -50,6 +53,24 @@ CREATE TABLE CustomField (
     value TEXT NOT NULL
 );
 
+CREATE TABLE GiftIdea (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    personId INTEGER NOT NULL REFERENCES Person(id) ON DELETE CASCADE,
+    text TEXT NOT NULL,
+    given INTEGER NOT NULL DEFAULT 0
+);
+
+-- "Amit's wife is Neha": personId = Amit, otherId = Neha, label = "wife"
+CREATE TABLE Relation (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    personId INTEGER NOT NULL REFERENCES Person(id) ON DELETE CASCADE,
+    otherId INTEGER NOT NULL REFERENCES Person(id) ON DELETE CASCADE,
+    label TEXT NOT NULL
+);
+
+CREATE INDEX GiftIdea_person ON GiftIdea(personId);
+CREATE INDEX Relation_person ON Relation(personId);
+CREATE INDEX Relation_other ON Relation(otherId);
 CREATE INDEX PersonTag_tag ON PersonTag(tagId);
 CREATE INDEX ImportantDate_person ON ImportantDate(personId);
 CREATE INDEX Meeting_person ON Meeting(personId);
@@ -86,13 +107,23 @@ WHERE pt.tagId = ?
 ORDER BY p.name COLLATE NOCASE;
 
 insertPerson:
-INSERT INTO Person(name, nickname, avatarEmoji, avatarColor, birthday, heightCm, metWhere, metOn, phone, likes, dislikes, notes, createdAt, updatedAt)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO Person(name, nickname, avatarEmoji, avatarColor, birthday, heightCm, metWhere, metOn, phone, likes, dislikes, notes, checkInDays, contactKey, createdAt, updatedAt)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 updatePerson:
 UPDATE Person SET name = ?, nickname = ?, avatarEmoji = ?, avatarColor = ?, birthday = ?, heightCm = ?,
-    metWhere = ?, metOn = ?, phone = ?, likes = ?, dislikes = ?, notes = ?, updatedAt = ?
+    metWhere = ?, metOn = ?, phone = ?, likes = ?, dislikes = ?, notes = ?, checkInDays = ?, updatedAt = ?
 WHERE id = ?;
+
+setAvatarPhoto:
+UPDATE Person SET avatarPhoto = ?, updatedAt = ? WHERE id = ?;
+
+importedContactKeys:
+SELECT coalesce(contactKey, '') FROM Person WHERE contactKey IS NOT NULL;
+
+peopleToCheckIn:
+SELECT p.id, p.name, p.checkInDays, p.createdAt, (SELECT max(m.date) FROM Meeting m WHERE m.personId = p.id) AS lastMet
+FROM Person p WHERE p.checkInDays IS NOT NULL AND p.checkInDays > 0;
 
 deletePerson:
 DELETE FROM Person WHERE id = ?;
@@ -158,3 +189,35 @@ INSERT INTO CustomField(personId, label, value) VALUES (?, ?, ?);
 
 deleteField:
 DELETE FROM CustomField WHERE id = ?;
+
+lastMeeting:
+SELECT * FROM Meeting WHERE personId = ? ORDER BY date DESC, id DESC LIMIT 1;
+
+-- Gift ideas --------------------------------------------------------------
+
+giftsForPerson:
+SELECT * FROM GiftIdea WHERE personId = ? ORDER BY given, id DESC;
+
+insertGift:
+INSERT INTO GiftIdea(personId, text) VALUES (?, ?);
+
+setGiftGiven:
+UPDATE GiftIdea SET given = ? WHERE id = ?;
+
+deleteGift:
+DELETE FROM GiftIdea WHERE id = ?;
+
+-- Family and friend links -------------------------------------------------
+
+relationsOf:
+SELECT r.id, r.label, r.otherId AS linkedId, o.name AS linkedName, 1 AS outgoing
+FROM Relation r JOIN Person o ON o.id = r.otherId WHERE r.personId = :personId
+UNION ALL
+SELECT r.id, r.label, r.personId AS linkedId, o.name AS linkedName, 0 AS outgoing
+FROM Relation r JOIN Person o ON o.id = r.personId WHERE r.otherId = :personId;
+
+insertRelation:
+INSERT INTO Relation(personId, otherId, label) VALUES (?, ?, ?);
+
+deleteRelation:
+DELETE FROM Relation WHERE id = ?;

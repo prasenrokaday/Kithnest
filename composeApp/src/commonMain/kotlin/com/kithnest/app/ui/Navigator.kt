@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateListOf
 sealed interface Screen {
     data object People : Screen
     data object Upcoming : Screen
+    data object Settings : Screen
     data class Detail(val personId: Long) : Screen
     data class Edit(val personId: Long?) : Screen
 }
