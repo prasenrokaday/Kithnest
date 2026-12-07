@@ -1,0 +1,160 @@
+CREATE TABLE Person (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    nickname TEXT,
+    avatarEmoji TEXT,
+    avatarColor INTEGER NOT NULL DEFAULT 0,
+    birthday TEXT,          -- "YYYY-MM-DD", or "--MM-DD" when the year is unknown
+    heightCm INTEGER,
+    metWhere TEXT,
+    metOn TEXT,             -- "YYYY-MM-DD"
+    phone TEXT,
+    likes TEXT,
+    dislikes TEXT,
+    notes TEXT,
+    createdAt INTEGER NOT NULL,
+    updatedAt INTEGER NOT NULL
+);
+
+CREATE TABLE Tag (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE
+);
+
+CREATE TABLE PersonTag (
+    personId INTEGER NOT NULL REFERENCES Person(id) ON DELETE CASCADE,
+    tagId INTEGER NOT NULL REFERENCES Tag(id) ON DELETE CASCADE,
+    PRIMARY KEY (personId, tagId)
+);
+
+CREATE TABLE ImportantDate (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    personId INTEGER NOT NULL REFERENCES Person(id) ON DELETE CASCADE,
+    label TEXT NOT NULL,
+    date TEXT NOT NULL,     -- "YYYY-MM-DD" or "--MM-DD"
+    yearly INTEGER NOT NULL DEFAULT 1,
+    remind INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE TABLE Meeting (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    personId INTEGER NOT NULL REFERENCES Person(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    text TEXT NOT NULL
+);
+
+CREATE TABLE CustomField (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    personId INTEGER NOT NULL REFERENCES Person(id) ON DELETE CASCADE,
+    label TEXT NOT NULL,
+    value TEXT NOT NULL
+);
+
+CREATE INDEX PersonTag_tag ON PersonTag(tagId);
+CREATE INDEX ImportantDate_person ON ImportantDate(personId);
+CREATE INDEX Meeting_person ON Meeting(personId);
+CREATE INDEX CustomField_person ON CustomField(personId);
+
+-- People ------------------------------------------------------------------
+
+allPeople:
+SELECT * FROM Person ORDER BY name COLLATE NOCASE;
+
+personById:
+SELECT * FROM Person WHERE id = ?;
+
+searchPeople:
+SELECT DISTINCT p.* FROM Person p
+LEFT JOIN PersonTag pt ON pt.personId = p.id
+LEFT JOIN Tag t ON t.id = pt.tagId
+LEFT JOIN Meeting m ON m.personId = p.id
+LEFT JOIN CustomField cf ON cf.personId = p.id
+WHERE p.name LIKE '%' || :q || '%'
+   OR p.nickname LIKE '%' || :q || '%'
+   OR p.notes LIKE '%' || :q || '%'
+   OR p.metWhere LIKE '%' || :q || '%'
+   OR p.likes LIKE '%' || :q || '%'
+   OR t.name LIKE '%' || :q || '%'
+   OR m.text LIKE '%' || :q || '%'
+   OR cf.value LIKE '%' || :q || '%'
+ORDER BY p.name COLLATE NOCASE;
+
+peopleWithTag:
+SELECT p.* FROM Person p
+JOIN PersonTag pt ON pt.personId = p.id
+WHERE pt.tagId = ?
+ORDER BY p.name COLLATE NOCASE;
+
+insertPerson:
+INSERT INTO Person(name, nickname, avatarEmoji, avatarColor, birthday, heightCm, metWhere, metOn, phone, likes, dislikes, notes, createdAt, updatedAt)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+updatePerson:
+UPDATE Person SET name = ?, nickname = ?, avatarEmoji = ?, avatarColor = ?, birthday = ?, heightCm = ?,
+    metWhere = ?, metOn = ?, phone = ?, likes = ?, dislikes = ?, notes = ?, updatedAt = ?
+WHERE id = ?;
+
+deletePerson:
+DELETE FROM Person WHERE id = ?;
+
+lastInsertedId:
+SELECT last_insert_rowid();
+
+-- Tags --------------------------------------------------------------------
+
+allTags:
+SELECT * FROM Tag ORDER BY name COLLATE NOCASE;
+
+insertTag:
+INSERT OR IGNORE INTO Tag(name) VALUES (?);
+
+tagByName:
+SELECT * FROM Tag WHERE name = ? COLLATE NOCASE;
+
+tagsForPerson:
+SELECT t.* FROM Tag t JOIN PersonTag pt ON pt.tagId = t.id WHERE pt.personId = ? ORDER BY t.name COLLATE NOCASE;
+
+addTagToPerson:
+INSERT OR IGNORE INTO PersonTag(personId, tagId) VALUES (?, ?);
+
+clearTagsForPerson:
+DELETE FROM PersonTag WHERE personId = ?;
+
+deleteUnusedTags:
+DELETE FROM Tag WHERE id NOT IN (SELECT tagId FROM PersonTag);
+
+-- Important dates ---------------------------------------------------------
+
+datesForPerson:
+SELECT * FROM ImportantDate WHERE personId = ? ORDER BY substr(date, -5);
+
+allDatesWithPerson:
+SELECT d.*, p.name AS personName FROM ImportantDate d JOIN Person p ON p.id = d.personId;
+
+insertDate:
+INSERT INTO ImportantDate(personId, label, date, yearly, remind) VALUES (?, ?, ?, ?, ?);
+
+deleteDate:
+DELETE FROM ImportantDate WHERE id = ?;
+
+-- Meetings ----------------------------------------------------------------
+
+meetingsForPerson:
+SELECT * FROM Meeting WHERE personId = ? ORDER BY date DESC, id DESC;
+
+insertMeeting:
+INSERT INTO Meeting(personId, date, text) VALUES (?, ?, ?);
+
+deleteMeeting:
+DELETE FROM Meeting WHERE id = ?;
+
+-- Custom fields -----------------------------------------------------------
+
+fieldsForPerson:
+SELECT * FROM CustomField WHERE personId = ? ORDER BY id;
+
+insertField:
+INSERT INTO CustomField(personId, label, value) VALUES (?, ?, ?);
+
+deleteField:
+DELETE FROM CustomField WHERE id = ?;
