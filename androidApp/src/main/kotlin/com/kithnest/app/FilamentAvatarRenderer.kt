@@ -2,8 +2,6 @@ package com.kithnest.app
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.os.Handler
-import android.os.Looper
 import android.view.Choreographer
 import android.view.TextureView
 import androidx.compose.runtime.Composable
@@ -15,7 +13,10 @@ import com.google.android.filament.EntityManager
 import com.google.android.filament.IndirectLight
 import com.google.android.filament.LightManager
 import com.google.android.filament.Skybox
+import com.google.android.filament.gltfio.AssetLoader
 import com.google.android.filament.gltfio.FilamentAsset
+import com.google.android.filament.gltfio.ResourceLoader
+import com.google.android.filament.gltfio.UbershaderProvider
 import com.google.android.filament.utils.Manipulator
 import com.google.android.filament.utils.ModelViewer
 import com.google.android.filament.utils.Utils
@@ -48,8 +49,12 @@ class FilamentAvatarRenderer : Avatar3DRenderer {
 
 private class AvatarStage(private val context: Context, private val textureView: TextureView) : Choreographer.FrameCallback {
     private val viewer: ModelViewer
+    private val materialProvider: UbershaderProvider
+    private val assetLoader: AssetLoader
+    private val resourceLoader: ResourceLoader
     private val loaded = linkedMapOf<String, FilamentAsset>()
     private var running = true
+    private var released = false
     private var sun = 0
 
     init {
@@ -63,6 +68,9 @@ private class AvatarStage(private val context: Context, private val textureView:
         viewer = ModelViewer(textureView, manipulator = manipulator)
         textureView.setOnTouchListener(viewer)
         val engine = viewer.engine
+        materialProvider = UbershaderProvider(engine)
+        assetLoader = AssetLoader(engine, materialProvider, EntityManager.get())
+        resourceLoader = ResourceLoader(engine)
         viewer.scene.skybox = Skybox.Builder().color(1.0f, 0.945f, 0.886f, 1f).build(engine)
         // Soft, even light from all around (no image file needed) plus a key light.
         viewer.scene.indirectLight = IndirectLight.Builder()
@@ -83,6 +91,7 @@ private class AvatarStage(private val context: Context, private val textureView:
     override fun doFrame(frameTimeNanos: Long) {
         if (!running) return
         Choreographer.getInstance().postFrameCallback(this)
+        assetLoader.gc()
         viewer.render(frameTimeNanos)
     }
 
@@ -90,7 +99,7 @@ private class AvatarStage(private val context: Context, private val textureView:
     fun show(spec: Avatar3D) {
         val wanted = spec.parts()
         (loaded.keys - wanted.toSet()).forEach { key ->
-            loaded.remove(key)?.let { viewer.scene.removeEntities(it.entities); viewer.assetLoader.destroyAsset(it) }
+            loaded.remove(key)?.let { viewer.scene.removeEntities(it.entities); assetLoader.destroyAsset(it) }
         }
         wanted.filter { it !in loaded }.forEach { key ->
             val asset = load("avatar/$key.glb") ?: return@forEach
@@ -112,8 +121,8 @@ private class AvatarStage(private val context: Context, private val textureView:
     private fun load(path: String): FilamentAsset? = runCatching {
         val bytes = context.assets.open(path).use { it.readBytes() }
         val buffer = ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).also { it.rewind() }
-        val asset = viewer.assetLoader.createAsset(buffer) ?: return null
-        viewer.resourceLoader.loadResources(asset)
+        val asset = assetLoader.createAsset(buffer) ?: return null
+        resourceLoader.loadResources(asset)
         asset.releaseSourceData()
         asset
     }.getOrNull()
@@ -128,16 +137,25 @@ private class AvatarStage(private val context: Context, private val textureView:
     }
 
     fun release() {
+        if (released) return
+        released = true
         running = false
         Choreographer.getInstance().removeFrameCallback(this)
-        loaded.values.forEach { viewer.scene.removeEntities(it.entities); viewer.assetLoader.destroyAsset(it) }
-        loaded.clear()
         val engine = viewer.engine
-        // Let the view finish detaching (which frees its swap chain) before the engine goes.
-        Handler(Looper.getMainLooper()).post {
-            viewer.scene.removeEntity(sun)
+        // ModelViewer destroys the engine on detach; only touch Filament objects if still alive.
+        runCatching { engine.nativeObject }.onSuccess {
+            loaded.values.forEach {
+                viewer.scene.removeEntities(it.entities)
+                assetLoader.destroyAsset(it)
+            }
+            assetLoader.destroy()
+            materialProvider.destroyMaterials()
+            materialProvider.destroy()
+            resourceLoader.destroy()
+            viewer.scene.remove(sun)
             engine.destroyEntity(sun)
-            viewer.destroyModel()
+            EntityManager.get().destroy(sun)
         }
+        loaded.clear()
     }
 }

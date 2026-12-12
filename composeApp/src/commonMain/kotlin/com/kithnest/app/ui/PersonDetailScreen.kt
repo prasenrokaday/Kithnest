@@ -87,7 +87,7 @@ fun PersonDetailScreen(repo: DiaryRepository, nav: Navigator, personId: Long, mo
             InfoLine("Dislikes", p.dislikes)
             InfoLine("Notes", p.notes)
             InfoLine("Keep in touch", p.checkInDays?.let { "Nudge me after $it days without meeting" })
-            fields.forEach { f -> InfoLine(f.label, f.value, onDelete = { repo.deleteField(f.id) }) }
+            fields.forEach { f -> InfoLine(f.label, f.value_, onDelete = { repo.deleteField(f.id) }) }
             TextButton(onClick = { dialog = DetailDialog.AddField }) { Text("+ Add a custom field") }
         }
 
